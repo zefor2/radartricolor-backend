@@ -1,0 +1,11 @@
+# ./gradlew :collector-app:bootRun  (sobe o PostgreSQL do compose.yaml e migra o esquema)
+spring:
+  docker:
+    compose:
+      enabled: true
+      file: ../compose.yaml
+      lifecycle-management: start-only
+
+radar:
+  collector:
+    flyway-migrate: true

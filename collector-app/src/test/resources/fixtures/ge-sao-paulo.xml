@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>ge &gt; São Paulo</title>
+    <link>https://ge.globo.com/futebol/times/sao-paulo/</link>
+    <description>Notícias do São Paulo</description>
+    <item>
+      <title>São Paulo acerta renovação de contrato com volante</title>
+      <link>https://ge.globo.com/futebol/times/sao-paulo/noticia/2026/12/09/sao-paulo-acerta-renovacao.ghtml?utm_source=rss</link>
+      <guid isPermaLink="false">ge-123</guid>
+      <pubDate>Wed, 09 Dec 2026 07:30:00 -0300</pubDate>
+      <description><![CDATA[<img src="https://s2.glbimg.com/foto.jpg" /><br />Clube e jogador chegam a acordo até 2029.]]></description>
+      <media:content url="https://s2.glbimg.com/media.jpg" medium="image" />
+    </item>
+    <item>
+      <title>Tricolor se reapresenta no CT da Barra Funda</title>
+      <link>https://ge.globo.com/futebol/times/sao-paulo/noticia/2026/12/08/reapresentacao.ghtml</link>
+      <pubDate>Tue, 08 Dec 2026 18:00:00 -0300</pubDate>
+      <description>Elenco volta aos treinos depois de dois dias de folga.</description>
+    </item>
+    <item>
+      <title></title>
+      <description>Entrada sem link nem título deve ser ignorada</description>
+    </item>
+  </channel>
+</rss>

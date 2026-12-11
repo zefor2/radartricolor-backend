@@ -1,0 +1,4 @@
+*
+!Dockerfile
+!api-app/build/libs/api-app.jar
+!collector-app/build/libs/collector-app.jar

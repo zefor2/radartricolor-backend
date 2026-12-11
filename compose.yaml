@@ -1,0 +1,71 @@
+# Ambiente local.
+#
+#   docker compose up -d                    só o PostgreSQL (é o que o bootRun usa, via
+#                                           spring-boot-docker-compose no perfil local)
+#   docker compose --profile api up -d --build        PostgreSQL + API em :8080
+#   docker compose --profile collector run --rm collector   uma coleta e encerra
+#
+# Os perfis api/collector precisam dos jars: ./gradlew :api-app:bootJar :collector-app:bootJar
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: radar
+      POSTGRES_USER: radar
+      POSTGRES_PASSWORD: radar
+    ports:
+      - "5432:5432"
+    volumes:
+      - radar-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U radar -d radar"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  # Dona das migrações: aplica o Flyway na subida.
+  api:
+    profiles: ["api", "collector"]
+    build:
+      context: .
+      args:
+        MODULE: api-app
+    image: radar-api:local
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/radar
+      DB_USER: radar
+      DB_PASSWORD: radar
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+
+  # Roda uma vez e encerra. Em produção só valida o esquema, então espera a API migrar.
+  collector:
+    profiles: ["collector"]
+    build:
+      context: .
+      args:
+        MODULE: collector-app
+    image: radar-collector:local
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/radar
+      DB_USER: radar
+      DB_PASSWORD: radar
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    restart: "no"
+
+volumes:
+  radar-pg:

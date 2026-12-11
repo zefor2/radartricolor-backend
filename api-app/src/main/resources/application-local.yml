@@ -1,0 +1,7 @@
+# ./gradlew :api-app:bootRun  (sobe o PostgreSQL do compose.yaml)
+spring:
+  docker:
+    compose:
+      enabled: true
+      file: ../compose.yaml
+      lifecycle-management: start-only

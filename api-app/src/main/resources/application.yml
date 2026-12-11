@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: radar-api
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/radar}
+    username: ${DB_USER:radar}
+    password: ${DB_PASSWORD:radar}
+    hikari:
+      maximum-pool-size: 10
+  jooq:
+    sql-dialect: postgres
+  # A API é a dona das migrações: aplica o que estiver pendente na subida.
+  flyway:
+    enabled: true
+  docker:
+    compose:
+      enabled: false
+  mvc:
+    problemdetails:
+      enabled: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+# Swagger UI: http://localhost:8080/swagger-ui.html  |  OpenAPI: /v3/api-docs
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  api-docs:
+    path: /v3/api-docs

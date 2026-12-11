@@ -1,0 +1,61 @@
+spring:
+  application:
+    name: radar-collector
+  main:
+    web-application-type: none
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/radar}
+    username: ${DB_USER:radar}
+    password: ${DB_PASSWORD:radar}
+    hikari:
+      maximum-pool-size: 4
+  jooq:
+    sql-dialect: postgres
+  docker:
+    compose:
+      enabled: false
+
+radar:
+  collector:
+    run-on-startup: true
+    flyway-migrate: false
+  collection:
+    source-timeout: 5m
+    initial-lookback: 2d
+    max-lookback: 7d
+    dedup-threshold: 0.6
+    retry-attempts: 3
+    retry-backoff: 2s
+  http:
+    connect-timeout: 5s
+    read-timeout: 20s
+  read-model:
+    views: []
+  sources:
+    rss:
+      enabled: true
+      # trusted: true = feed que só fala do SPFC; os itens pulam o filtro de relevância.
+      # ATENÇÃO: confirme cada URL antes de ir para produção (ver README, seção "Feeds").
+      feeds:
+        - source: ge
+          url: https://ge.globo.com/rss/ge/futebol/times/sao-paulo/
+          trusted: true
+        - source: gazeta
+          url: https://www.gazetaesportiva.com/times/sao-paulo/feed/
+          trusted: true
+        - source: spfc
+          url: https://www.saopaulofc.net/feed/
+          trusted: true
+        - source: uol
+          url: https://rss.uol.com.br/feed/esporte.xml
+          trusted: false
+        - source: lance
+          url: https://www.lance.com.br/feed/
+          trusted: false
+
+logging:
+  level:
+    br.com.radartricolor: INFO
