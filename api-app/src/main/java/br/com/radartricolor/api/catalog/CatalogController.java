@@ -61,7 +61,7 @@ public class CatalogController {
           int size) {
     ContentController.checkPaging(page, size);
     catalog.influencer(slug).orElseThrow(() -> notFound(slug));
-    return PageResponse.of(content.feed(new Filter(null, null, slug), page, size));
+    return PageResponse.of(content.feed(new Filter(null, null, slug, false), page, size));
   }
 
   private static ResponseStatusException notFound(String slug) {

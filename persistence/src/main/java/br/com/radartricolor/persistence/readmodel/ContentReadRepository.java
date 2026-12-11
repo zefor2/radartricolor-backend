@@ -35,7 +35,8 @@ public class ContentReadRepository {
       String sourceName,
       String influencerSlug,
       String influencerName,
-      String storyClusterId) {}
+      String storyClusterId,
+      Map<String, Object> metrics) {}
 
   /** Item completo, usado no detalhe. */
   public record Detail(
@@ -44,8 +45,27 @@ public class ContentReadRepository {
   public record CommentView(
       long id, String author, String text, int likeCount, Instant publishedAt) {}
 
+  /** Notícia em destaque: a história com mais veículos (preferindo as últimas 48 h). */
+  public record Headline(Card card, int itemCount, List<SourceRef> sources) {}
+
+  public record SourceRef(String code, String name) {}
+
+  /** Contagens das últimas 24 horas. */
+  public record Last24h(long news, long videos, long posts, long comments) {}
+
+  /** Comentário em destaque, com o lugar onde foi feito. */
+  public record TopComment(
+      long id,
+      String author,
+      String text,
+      int likeCount,
+      Instant publishedAt,
+      String where,
+      long contentItemId) {}
+
   /** Filtros comuns de feed e busca; qualquer campo nulo é ignorado. */
-  public record Filter(String type, String sourceCode, String influencerSlug) {}
+  public record Filter(
+      String type, String sourceCode, String influencerSlug, boolean onlyInfluencers) {}
 
   private static final JsonMapper MAPPER = JsonMapper.builder().findAndAddModules().build();
   private static final TypeReference<Map<String, Object>> MAP = new TypeReference<>() {};
@@ -64,7 +84,8 @@ public class ContentReadRepository {
           SOURCE.NAME,
           INFLUENCER.SLUG,
           INFLUENCER.NAME,
-          CONTENT_ITEM.STORY_CLUSTER_ID);
+          CONTENT_ITEM.STORY_CLUSTER_ID,
+          CONTENT_ITEM.METRICS);
 
   // A constante gerada é obsoleta (tsvector não tem tipo no jOOQ); referenciamos pelo nome.
   private static final org.jooq.Field<Object> SEARCH_VECTOR =
@@ -157,6 +178,88 @@ public class ContentReadRepository {
     return out;
   }
 
+  /** Destaque do dia; vazio se não há notícias. */
+  public Optional<Headline> headline() {
+    Long id =
+        dsl.resultQuery(
+                """
+                SELECT (array_agg(id ORDER BY published_at DESC))[1]
+                FROM content_item
+                WHERE type = 'NEWS'
+                GROUP BY coalesce(story_cluster_id, 'i' || id)
+                ORDER BY (max(published_at) > now() - interval '48 hours') DESC,
+                         count(DISTINCT source_id) DESC,
+                         max(published_at) DESC
+                LIMIT 1
+                """)
+            .fetchOne(0, Long.class);
+    if (id == null) {
+      return Optional.empty();
+    }
+    Card card = baseQuery(CONTENT_ITEM.ID.eq(id)).fetchOne(ContentReadRepository::card);
+    Condition sameStory =
+        card.storyClusterId() == null
+            ? CONTENT_ITEM.ID.eq(id)
+            : CONTENT_ITEM.STORY_CLUSTER_ID.eq(card.storyClusterId());
+    List<SourceRef> sources =
+        dsl.selectDistinct(SOURCE.CODE, SOURCE.NAME)
+            .from(CONTENT_ITEM)
+            .join(SOURCE)
+            .on(SOURCE.ID.eq(CONTENT_ITEM.SOURCE_ID))
+            .where(sameStory)
+            .orderBy(SOURCE.NAME)
+            .fetch(r -> new SourceRef(r.value1(), r.value2()));
+    int items = dsl.fetchCount(CONTENT_ITEM, sameStory);
+    return Optional.of(new Headline(card, items, sources));
+  }
+
+  public Last24h last24h() {
+    var since = DSL.field("now() - interval '24 hours'", Instant.class);
+    Map<String, Integer> byType =
+        dsl.select(CONTENT_ITEM.TYPE, DSL.count())
+            .from(CONTENT_ITEM)
+            .where(CONTENT_ITEM.PUBLISHED_AT.gt(since))
+            .groupBy(CONTENT_ITEM.TYPE)
+            .fetchMap(CONTENT_ITEM.TYPE, DSL.count());
+    int comments = dsl.fetchCount(COMMENT, COMMENT.PUBLISHED_AT.gt(since));
+    return new Last24h(
+        byType.getOrDefault("NEWS", 0),
+        byType.getOrDefault("VIDEO", 0),
+        byType.getOrDefault("POST", 0),
+        comments);
+  }
+
+  /** Comentários mais curtidos de todo o site. */
+  public List<TopComment> topComments(int limit) {
+    return dsl.select(
+            COMMENT.ID,
+            COMMENT.AUTHOR,
+            COMMENT.TEXT,
+            COMMENT.LIKE_COUNT,
+            COMMENT.PUBLISHED_AT,
+            DSL.coalesce(INFLUENCER.NAME, SOURCE.NAME),
+            COMMENT.CONTENT_ITEM_ID)
+        .from(COMMENT)
+        .join(CONTENT_ITEM)
+        .on(CONTENT_ITEM.ID.eq(COMMENT.CONTENT_ITEM_ID))
+        .join(SOURCE)
+        .on(SOURCE.ID.eq(CONTENT_ITEM.SOURCE_ID))
+        .leftJoin(INFLUENCER)
+        .on(INFLUENCER.ID.eq(CONTENT_ITEM.INFLUENCER_ID))
+        .orderBy(COMMENT.LIKE_COUNT.desc(), COMMENT.ID)
+        .limit(limit)
+        .fetch(
+            r ->
+                new TopComment(
+                    r.value1(),
+                    r.value2(),
+                    r.value3(),
+                    r.value4(),
+                    r.value5(),
+                    r.value6(),
+                    r.value7()));
+  }
+
   private Condition where(Filter f) {
     Condition c = DSL.trueCondition();
     if (f.type() != null) {
@@ -167,6 +270,9 @@ public class ContentReadRepository {
     }
     if (f.influencerSlug() != null) {
       c = c.and(INFLUENCER.SLUG.eq(f.influencerSlug()));
+    }
+    if (f.onlyInfluencers()) {
+      c = c.and(CONTENT_ITEM.INFLUENCER_ID.isNotNull());
     }
     return c;
   }
@@ -208,7 +314,8 @@ public class ContentReadRepository {
         r.get(SOURCE.NAME),
         r.get(INFLUENCER.SLUG),
         r.get(INFLUENCER.NAME),
-        r.get(CONTENT_ITEM.STORY_CLUSTER_ID));
+        r.get(CONTENT_ITEM.STORY_CLUSTER_ID),
+        map(r.get(CONTENT_ITEM.METRICS)));
   }
 
   static Map<String, Object> map(JSONB json) {

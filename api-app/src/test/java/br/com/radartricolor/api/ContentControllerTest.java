@@ -43,7 +43,8 @@ class ContentControllerTest {
         "ge",
         null,
         null,
-        null);
+        null,
+        java.util.Map.of());
   }
 
   @Test

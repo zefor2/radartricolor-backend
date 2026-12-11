@@ -5,6 +5,9 @@ import br.com.radartricolor.persistence.readmodel.ContentReadRepository.Card;
 import br.com.radartricolor.persistence.readmodel.ContentReadRepository.CommentView;
 import br.com.radartricolor.persistence.readmodel.ContentReadRepository.Detail;
 import br.com.radartricolor.persistence.readmodel.ContentReadRepository.Filter;
+import br.com.radartricolor.persistence.readmodel.ContentReadRepository.Headline;
+import br.com.radartricolor.persistence.readmodel.ContentReadRepository.Last24h;
+import br.com.radartricolor.persistence.readmodel.ContentReadRepository.TopComment;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,17 +37,36 @@ public class ContentController {
     this.repository = repository;
   }
 
+  /** Resposta de GET /api/v1/home. */
+  public record HomeResponse(Headline headline, Last24h last24h, Map<String, List<Card>> latest) {}
+
   @Operation(
       summary = "Resumo da home",
-      description = "Os itens mais recentes de cada tipo (NEWS, VIDEO, POST).")
+      description =
+          "Destaque do dia, contagens das últimas 24 h e os itens mais recentes de cada tipo.")
   @GetMapping("/home")
-  public Map<String, List<Card>> home(
-      @Parameter(description = "Itens por tipo (1 a 20)") @RequestParam(defaultValue = "5")
+  public HomeResponse home(
+      @Parameter(description = "Itens por tipo em `latest` (1 a 20)")
+          @RequestParam(defaultValue = "5")
           int perType) {
     if (perType < 1 || perType > 20) {
       throw bad("perType deve estar entre 1 e 20");
     }
-    return repository.latestByType(perType);
+    return new HomeResponse(
+        repository.headline().orElse(null), repository.last24h(), repository.latestByType(perType));
+  }
+
+  @Operation(
+      summary = "Comentários em destaque",
+      description = "Os mais curtidos do site, com o lugar onde foram feitos.")
+  @GetMapping("/comments/top")
+  public List<TopComment> topComments(
+      @Parameter(description = "Máximo de comentários (1 a 50)") @RequestParam(defaultValue = "5")
+          int limit) {
+    if (limit < 1 || limit > 50) {
+      throw bad("limit deve estar entre 1 e 50");
+    }
+    return repository.topComments(limit);
   }
 
   @Operation(
@@ -58,11 +80,15 @@ public class ContentController {
           String source,
       @Parameter(description = "Slug do influenciador") @RequestParam(required = false)
           String influencer,
+      @Parameter(description = "true = só itens de influenciadores (de qualquer tipo)")
+          @RequestParam(defaultValue = "false")
+          boolean onlyInfluencers,
       @Parameter(description = "Página, começando em 0") @RequestParam(defaultValue = "0") int page,
       @Parameter(description = "Itens por página (1 a 50)") @RequestParam(defaultValue = "20")
           int size) {
     checkPaging(page, size);
-    return PageResponse.of(repository.feed(filter(type, source, influencer), page, size));
+    return PageResponse.of(
+        repository.feed(filter(type, source, influencer, onlyInfluencers), page, size));
   }
 
   @Operation(
@@ -82,7 +108,8 @@ public class ContentController {
       throw bad("q deve ter ao menos 2 caracteres");
     }
     checkPaging(page, size);
-    return PageResponse.of(repository.search(q.trim(), filter(type, source, null), page, size));
+    return PageResponse.of(
+        repository.search(q.trim(), filter(type, source, null, false), page, size));
   }
 
   @Operation(summary = "Detalhe de um item")
@@ -108,7 +135,7 @@ public class ContentController {
     return repository.comments(id, limit);
   }
 
-  static Filter filter(String type, String source, String influencer) {
+  static Filter filter(String type, String source, String influencer, boolean onlyInfluencers) {
     String t = blankToNull(type);
     if (t != null) {
       t = t.toUpperCase(java.util.Locale.ROOT);
@@ -116,7 +143,7 @@ public class ContentController {
         throw bad("type deve ser NEWS, VIDEO ou POST");
       }
     }
-    return new Filter(t, blankToNull(source), blankToNull(influencer));
+    return new Filter(t, blankToNull(source), blankToNull(influencer), onlyInfluencers);
   }
 
   public static void checkPaging(int page, int size) {
